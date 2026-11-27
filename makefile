@@ -1,0 +1,94 @@
+# ydsp-database: block-aligned document store on top of the fde-drive-0
+# constructions. Reuses the existing FDE implementation in place via FDE_DIR.
+#
+#   make            build build/ydspdb and build/ydsp-att
+#   make demo       run scripts/demo.sh (ecb vs xts vs xex-blake3)
+#   make clean
+#
+# Override the sibling checkout location if needed:
+#   make FDE_DIR=/path/to/fde-drive-0
+
+FDE_DIR      ?= ../Research-YDSP/Research-YDSP/fde-drive-0
+
+CC           ?= cc
+PKG_CONFIG   ?= pkg-config
+OPENSSL_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags openssl 2>/dev/null)
+OPENSSL_LIBS   ?= $(shell $(PKG_CONFIG) --libs openssl 2>/dev/null)
+ifeq ($(strip $(OPENSSL_LIBS)),)
+OPENSSL_LIBS := -lcrypto
+endif
+
+BLAKE3_CPPFLAGS := \
+	-DBLAKE3_NO_SSE2 \
+	-DBLAKE3_NO_SSE41 \
+	-DBLAKE3_NO_AVX2 \
+	-DBLAKE3_NO_AVX512
+
+CPPFLAGS += -Iinclude -I$(FDE_DIR)/include -I$(FDE_DIR)/third_party/blake3 \
+	-D_POSIX_C_SOURCE=200809L $(BLAKE3_CPPFLAGS) $(OPENSSL_CFLAGS)
+CFLAGS   ?= -O2 -g
+CFLAGS   += -std=c11 -Wall -Wextra -Wpedantic -MMD -MP
+LDLIBS   += $(OPENSSL_LIBS) -lm
+
+OBJ_DIR   := obj
+BUILD_DIR := build
+
+DB_OBJS := \
+	$(OBJ_DIR)/src/db.o \
+	$(OBJ_DIR)/src/raw.o \
+	$(OBJ_DIR)/src/disk.o \
+	$(OBJ_DIR)/src/engine.o
+
+# FDE objects are compiled from the sibling tree but land in our obj dir.
+BLAKE3_OBJS := \
+	$(OBJ_DIR)/fde/blake3.o \
+	$(OBJ_DIR)/fde/blake3_dispatch.o \
+	$(OBJ_DIR)/fde/blake3_portable.o
+FDE_OBJS := $(OBJ_DIR)/fde/fde.o $(BLAKE3_OBJS)
+
+DEPS := $(DB_OBJS:.o=.d) $(FDE_OBJS:.o=.d) \
+	$(OBJ_DIR)/src/ydspdb.d $(OBJ_DIR)/src/ydsp_att.d
+
+.PHONY: all demo clean help
+
+all: $(BUILD_DIR)/ydspdb $(BUILD_DIR)/ydsp-att
+
+$(BUILD_DIR)/ydspdb: $(OBJ_DIR)/src/ydspdb.o $(DB_OBJS) $(FDE_OBJS)
+	@mkdir -p $(@D)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+# The attacker binary deliberately links no crypto: it only knows the image
+# layout, like an attacker holding the encrypted volume.
+$(BUILD_DIR)/ydsp-att: $(OBJ_DIR)/src/ydsp_att.o $(OBJ_DIR)/src/db.o \
+	$(OBJ_DIR)/src/raw.o
+	@mkdir -p $(@D)
+	$(CC) $(LDFLAGS) -o $@ $^
+
+$(OBJ_DIR)/src/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/fde/fde.o: $(FDE_DIR)/src/fde.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BLAKE3_OBJS): $(OBJ_DIR)/fde/%.o: $(FDE_DIR)/third_party/blake3/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+demo: all
+	sh scripts/demo.sh
+
+clean:
+	$(RM) -r $(OBJ_DIR) $(BUILD_DIR) demo-out
+
+help:
+	@printf '%s\n' \
+		'targets:' \
+		'  all      build build/ydspdb and build/ydsp-att' \
+		'  demo     run the ECB/XTS/XEX-ratchet attack showcase' \
+		'  clean    remove build artifacts and demo output' \
+		'' \
+		'FDE_DIR=$(FDE_DIR) (override with make FDE_DIR=...)'
+
+-include $(DEPS)
