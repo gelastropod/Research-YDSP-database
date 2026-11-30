@@ -4,11 +4,11 @@
 #
 #   sh scripts/demo.sh [schemes...]
 #
-# Environment: DB=build/ydspdb ATT=build/ydsp-att WORK=demo-out
+# Environment: DB=build/dem_db ATT=build/dem_att WORK=demo-out
 
 set -u
-DB=${DB:-build/ydspdb}
-ATT=${ATT:-build/ydsp-att}
+DB=${DB:-build/dem_db}
+ATT=${ATT:-build/dem_att}
 WORK=${WORK:-demo-out}
 SCHEMES="${*:-ecb xts xex-blake3}"
 

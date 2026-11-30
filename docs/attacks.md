@@ -1,5 +1,9 @@
 # Attacks against the encrypted document store
 
+Two record layouts are supported: `rec8` (default, 128 B docs, every field
+one block, attacks 1-6) and `ltr80` (80 B CFTC-style records, 5 blocks each,
+attack 7).
+
 Notation: `P_j`/`C_j` are the j-th plaintext/ciphertext block *inside one
 4 KiB sector* (`j = 0..255`), `S` is the sector index, `I_j` the in-sector
 block index. The three compared constructions, as implemented in
@@ -13,15 +17,15 @@ XEX ratchet:  C_j = AES_Kd(P_j ⊕ Δ_j) ⊕ Δ_j,  Δ_j = KH(Kh, S ‖ I_j ‖ 
 
 (`Kd`/`Kh` are the `xts_k1`/`hash_key` members of `fde_keys`.)
 
-Everything below is executed by `ydsp-att`, which only reads/writes raw
-ciphertext. Detection claims refer to `ydspdb verify`, which checks each
+Everything below is executed by `dem_att`, which only reads/writes raw
+ciphertext. Detection claims refer to `dem_db verify`, which checks each
 record's `magic`/`tail` canaries and the sector trailer record.
 
 ---
 
 ## 1. Equality / frequency inference
 
-**Command:** `ydsp-att infer db.img --field role --self 0`
+**Command:** `dem_att infer db.img --field role --self 0`
 
 The `role` field has a two-value domain (`user`, `admin`). The attacker also
 owns one record (rec 0, "mallory") and knows their own plaintext — a standard
@@ -42,7 +46,7 @@ assumption (an inside user, or any value the attacker chose).
 
 ## 2. Cut-and-paste (controlled block substitution)
 
-**Command:** `ydsp-att transplant db.img --from 1 --to 0 --field role`
+**Command:** `dem_att transplant db.img --from 1 --to 0 --field role`
 
 The attacker copies the ciphertext of victim rec 1's `role` block over
 mallory's `role` block.
@@ -60,7 +64,7 @@ mallory's `role` block.
 
 ## 3. Record erasure
 
-**Command:** `ydsp-att transplant db.img --from 60 --to 1 --field magic --blocks 8`
+**Command:** `dem_att transplant db.img --from 60 --to 1 --field magic --blocks 8`
 
 Empty slots are zero plaintext. Rec 60 is empty; cloning its 8 blocks over
 rec 1.
@@ -74,7 +78,7 @@ rec 1.
 ## 4. Rollback (replay)
 
 **Sequence:** `snap` → `put --id 2 --balance 1` →
-`ydsp-att rollback snap.img db.img --record 2`
+`dem_att rollback snap.img db.img --record 2`
 
 - **ECB / XTS**: restoring rec 2's 8 old blocks restores the old plaintext —
   balance is `250` again — with zero side effects: neighbouring records are
@@ -87,7 +91,7 @@ rec 1.
 
 ## 5. Blast radius
 
-**Commands:** `ydsp-att corrupt db.img --record 5 --field role`,
+**Commands:** `dem_att corrupt db.img --record 5 --field role`,
 `--field note`
 
 One ciphertext block is flipped. ECB/XTS: exactly that block's plaintext is
@@ -98,7 +102,7 @@ the `tail` canary (field 7): ECB/XTS still verify clean, XEX flags
 
 ## 6. Change footprint (snapshot diff)
 
-**Sequence:** `snap` → `put --id 2 --balance 1` → `ydsp-att diff snap.img db.img`
+**Sequence:** `snap` → `put --id 2 --balance 1` → `dem_att diff snap.img db.img`
 
 An attacker comparing two stolen snapshots sees:
 
@@ -108,6 +112,44 @@ An attacker comparing two stolen snapshots sees:
 - **XEX ratchet**: every block from rec 2's `balance` to the end of the
   sector changed — an avalanche footprint. The attacker still learns roughly
   where the write started, but cannot tell which later blocks were rewritten.
+
+## 7. Equality patterns in ltr80 (`--fmt ltr80`)
+
+A second record format models a **CFTC Large Trader** positions file: fixed
+80-byte records = exactly 5 AES blocks, 51 records + one trailer block per
+sector. Fields straddle blocks (no single-block field), so the showcase here
+is *record-granular*: the adversary previously saw the plaintext file, knows
+`record i -> security i`, and loses access except to ciphertext.
+
+**Commands:** `dem_att infer db.img --fmt ltr80`,
+`dem_att infer db.img --fmt ltr80 --whole`,
+`dem_att diff snap.img db.img --fmt ltr80`
+
+- **Block-position equality (ECB only)**: equal plaintext *in the same byte
+  range* of two records produces an equal ciphertext block. The seeded file
+  shares report type/firm/reserved prefixes, so block 0 (cols 1-16) and
+  block 4 (cols 65-80, mostly reserved/option-2 spaces) cluster across most
+  records — the file's *skeleton* is visible. XTS and the ratchet show 51+
+  distinct values per position: nothing clusters.
+- **Whole-record equality (ECB only)**: `--whole` clusters records whose 5
+  ciphertext blocks are all identical — two identical positions are visible
+  as duplicates.
+- **Snapshot diff — the headline attack**: `snap` -> three `put`s adjusting
+  `long`/`short` on records 10, 30, 45 -> `diff`.
+  - **ECB/XTS**: three isolated one-block changes at `blockpos 3`
+    (cols 49-64, the position fields). The adversary sees exactly which
+    securities' positions changed — repeated observations across snapshots
+    reveal trading frequency and rebalancing patterns without any decryption.
+  - **XEX ratchet**: the change at rec 10 re-randomizes every block to the
+    end of the sector; the diffs for recs 30 and 45 are absorbed into that
+    avalanche. The adversary learns *a* change occurred near rec 10 and
+    nothing about later records — matching the "first modified block is
+    identifiable, subsequent changes are obscured" property.
+- **Tamper detection**: `verify` parses each record against the format spec
+  (printable, right-justified numerics, choice fields, reserved spaces). A
+  single garbled block under any scheme almost always fails parse — but under
+  the ratchet the *neighbour* record's first block garbles too, so tampering
+  is not just detected, it is provably non-local.
 
 ## What is *not* defended
 

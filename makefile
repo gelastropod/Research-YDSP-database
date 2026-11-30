@@ -1,7 +1,7 @@
 # ydsp-database: block-aligned document store on top of the fde-drive-0
 # constructions. Reuses the existing FDE implementation in place via FDE_DIR.
 #
-#   make            build build/ydspdb and build/ydsp-att
+#   make            build build/dem_db and build/dem_att
 #   make demo       run scripts/demo.sh (ecb vs xts vs xex-blake3)
 #   make clean
 #
@@ -35,6 +35,7 @@ BUILD_DIR := build
 
 DB_OBJS := \
 	$(OBJ_DIR)/src/db.o \
+	$(OBJ_DIR)/src/ltr.o \
 	$(OBJ_DIR)/src/raw.o \
 	$(OBJ_DIR)/src/disk.o \
 	$(OBJ_DIR)/src/engine.o
@@ -47,19 +48,19 @@ BLAKE3_OBJS := \
 FDE_OBJS := $(OBJ_DIR)/fde/fde.o $(BLAKE3_OBJS)
 
 DEPS := $(DB_OBJS:.o=.d) $(FDE_OBJS:.o=.d) \
-	$(OBJ_DIR)/src/ydspdb.d $(OBJ_DIR)/src/ydsp_att.d
+	$(OBJ_DIR)/src/dem_db.d $(OBJ_DIR)/src/dem_att.d
 
-.PHONY: all demo clean help
+.PHONY: all demo demo-ltr clean help
 
-all: $(BUILD_DIR)/ydspdb $(BUILD_DIR)/ydsp-att
+all: $(BUILD_DIR)/dem_db $(BUILD_DIR)/dem_att
 
-$(BUILD_DIR)/ydspdb: $(OBJ_DIR)/src/ydspdb.o $(DB_OBJS) $(FDE_OBJS)
+$(BUILD_DIR)/dem_db: $(OBJ_DIR)/src/dem_db.o $(DB_OBJS) $(FDE_OBJS)
 	@mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 # The attacker binary deliberately links no crypto: it only knows the image
 # layout, like an attacker holding the encrypted volume.
-$(BUILD_DIR)/ydsp-att: $(OBJ_DIR)/src/ydsp_att.o $(OBJ_DIR)/src/db.o \
+$(BUILD_DIR)/dem_att: $(OBJ_DIR)/src/dem_att.o $(OBJ_DIR)/src/db.o \
 	$(OBJ_DIR)/src/raw.o
 	@mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $^
@@ -79,14 +80,18 @@ $(BLAKE3_OBJS): $(OBJ_DIR)/fde/%.o: $(FDE_DIR)/third_party/blake3/%.c
 demo: all
 	sh scripts/demo.sh
 
+demo-ltr: all
+	sh scripts/demo-ltr.sh
+
 clean:
 	$(RM) -r $(OBJ_DIR) $(BUILD_DIR) demo-out
 
 help:
 	@printf '%s\n' \
 		'targets:' \
-		'  all      build build/ydspdb and build/ydsp-att' \
-		'  demo     run the ECB/XTS/XEX-ratchet attack showcase' \
+		'  all      build build/dem_db and build/dem_att' \
+		'  demo     run the ECB/XTS/XEX-ratchet attack showcase (rec8)' \
+		'  demo-ltr run the ltr80 (CFTC record) attack showcase' \
 		'  clean    remove build artifacts and demo output' \
 		'' \
 		'FDE_DIR=$(FDE_DIR) (override with make FDE_DIR=...)'

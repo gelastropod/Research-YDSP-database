@@ -2,9 +2,15 @@
 
 #include <string.h>
 
-const uint8_t db_rec_magic[DB_BLOCK_BYTES] = "#YDSP-REC-MAGIC!";
-const uint8_t db_rec_tail[DB_BLOCK_BYTES]  = "#YDSP-REC-TAIL!!";
-const uint8_t db_sect_end[DB_BLOCK_BYTES]  = "#YDSP-SECTOR-END";
+const uint8_t db_rec_magic[DB_BLOCK_BYTES] = {
+    '#','Y','D','S','P','-','R','E','C','-','M','A','G','I','C','!'
+};
+const uint8_t db_rec_tail[DB_BLOCK_BYTES] = {
+    '#','Y','D','S','P','-','R','E','C','-','T','A','I','L','!','!'
+};
+const uint8_t db_sect_end[DB_BLOCK_BYTES] = {
+    '#','Y','D','S','P','-','S','E','C','T','O','R','-','E','N','D'
+};
 
 static const char *const field_names[DB_FIELD_COUNT] = {
     "magic", "id", "user", "role", "balance", "country", "note", "tail"

@@ -6,6 +6,8 @@
 #include "disk.h"
 #include "engine.h"
 #include "fde.h"
+#include "ltr.h"
+#include "raw.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +28,11 @@ static void usage(void) {
         "  %s snap   IMG OUT                        raw-copy the image\n"
         "schemes: ecb xts ctr-aes ctr-blake3 cbc-aes cbc-blake3 xex-sha3\n"
         "         xex-blake2b xex-blake3 xex-siphash xex-kmac xex-blake2s\n"
-        "         xex-hmac-sha256 xex-cmac xex-ghash\n",
+        "         xex-hmac-sha256 xex-cmac xex-ghash\n"
+        "formats: rec8 (default, 128 B docs) | ltr80 (CFTC 80 B records)\n"
+        "  ltr80 put fields: --report --firm --account --date --exchange\n"
+        "  --putcall --commodity --expiration --strike --exercise --long\n"
+        "  --short --commodity2 --expiration2 --rectype\n",
         prog, prog, prog, prog, prog, prog, prog);
 }
 
@@ -94,6 +100,8 @@ static fde_worker *open_worker(void) {
     return fde_worker_new(&keys);
 }
 
+static int use_ltr; /* --fmt ltr80 */
+
 static int cmd_create(const char *img, fde_scheme s, int argc, char **argv) {
     uint64_t sectors = 4;
     fde_worker *w;
@@ -107,7 +115,8 @@ static int cmd_create(const char *img, fde_scheme s, int argc, char **argv) {
         fprintf(stderr, "create: worker init failed\n");
         return 1;
     }
-    rc = db_format(w, s, img, sectors);
+    rc = use_ltr ? ltr_format(w, s, img, sectors)
+                 : db_format(w, s, img, sectors);
     fde_worker_free(w);
     if (rc != 0) {
         fprintf(stderr, "create: format failed\n");
@@ -115,7 +124,9 @@ static int cmd_create(const char *img, fde_scheme s, int argc, char **argv) {
     }
     printf("created %s: %llu sector(s), %llu data slots, scheme %s\n",
            img, (unsigned long long)sectors,
-           (unsigned long long)db_capacity(sectors), fde_scheme_name(s));
+           (unsigned long long)(use_ltr ? ltr_capacity(sectors)
+                                       : db_capacity(sectors)),
+           fde_scheme_name(s));
     return 0;
 }
 
@@ -126,7 +137,7 @@ static int cmd_seed(const char *img, fde_scheme s) {
         fprintf(stderr, "seed: worker init failed\n");
         return 1;
     }
-    rc = db_seed(w, s, img);
+    rc = use_ltr ? ltr_seed(w, s, img) : db_seed(w, s, img);
     fde_worker_free(w);
     if (rc != 0) {
         fprintf(stderr, "seed: failed (image needs >= 2 sectors)\n");
@@ -173,6 +184,25 @@ static int cmd_get(const char *img, fde_scheme s, int argc, char **argv) {
         fprintf(stderr, "get: worker init failed\n");
         return 1;
     }
+    if (use_ltr) {
+        uint8_t ltr[LTR_REC_BYTES];
+        printf("record %llu (sector %llu slot %u)\n",
+               (unsigned long long)rec,
+               (unsigned long long)ltr_rec_sector(rec),
+               (unsigned)ltr_rec_slot(rec));
+        rc = ltr_read_record(w, s, img, rec, ltr);
+        fde_worker_free(w);
+        if (rc != 0) {
+            fprintf(stderr, "get: read failed\n");
+            return 1;
+        }
+        if (ltr_record_empty(ltr)) {
+            printf("record %llu is empty\n", (unsigned long long)rec);
+            return 0;
+        }
+        ltr_describe(ltr, stdout);
+        return 0;
+    }
     rc = db_get(w, s, img, rec, &r, &canaries);
     fde_worker_free(w);
     if (rc < 0) {
@@ -184,6 +214,53 @@ static int cmd_get(const char *img, fde_scheme s, int argc, char **argv) {
         return 0;
     }
     print_record(rec, &r, canaries);
+    return 0;
+}
+
+static int cmd_put_ltr(const char *img, fde_scheme s, int argc, char **argv) {
+    static const struct {
+        const char *flag;
+        int region;
+    } ltr_flags[] = {
+        {"--report", LTR_RG_REPORT}, {"--firm", LTR_RG_FIRM},
+        {"--account", LTR_RG_ACCOUNT}, {"--date", LTR_RG_DATE},
+        {"--exchange", LTR_RG_EXCHANGE}, {"--putcall", LTR_RG_PUTCALL},
+        {"--commodity", LTR_RG_COMMODITY1},
+        {"--expiration", LTR_RG_EXPIRY1}, {"--strike", LTR_RG_STRIKE},
+        {"--exercise", LTR_RG_EXERCISE}, {"--long", LTR_RG_LONG},
+        {"--short", LTR_RG_SHORT}, {"--commodity2", LTR_RG_COMMODITY2},
+        {"--expiration2", LTR_RG_EXPIRY2}, {"--rectype", LTR_RG_RECTYPE},
+    };
+    uint64_t rec = 0;
+    uint8_t buf[LTR_REC_BYTES];
+    fde_worker *w;
+
+    if (opt_u64(argc, argv, "--id", &rec) != 1) {
+        fprintf(stderr, "put: ltr80 requires --id\n");
+        return 1;
+    }
+    w = open_worker();
+    if (w == NULL) {
+        fprintf(stderr, "put: worker init failed\n");
+        return 1;
+    }
+    if (ltr_read_record(w, s, img, rec, buf) != 0 ||
+        ltr_record_empty(buf)) {
+        ltr_new_record(buf);
+    }
+    for (size_t i = 0; i < sizeof(ltr_flags) / sizeof(ltr_flags[0]); ++i) {
+        const char *v = opt_str(argc, argv, ltr_flags[i].flag);
+        if (v != NULL) {
+            ltr_set_field(buf, ltr_flags[i].region, v);
+        }
+    }
+    if (ltr_write_record(w, s, img, rec, buf) != 0) {
+        fprintf(stderr, "put: write failed\n");
+        fde_worker_free(w);
+        return 1;
+    }
+    fde_worker_free(w);
+    printf("wrote record %llu\n", (unsigned long long)rec);
     return 0;
 }
 
@@ -200,6 +277,9 @@ static int cmd_put(const char *img, fde_scheme s, int argc, char **argv) {
     const char *note = opt_str(argc, argv, "--note");
     char idbuf[32];
 
+    if (use_ltr) {
+        return cmd_put_ltr(img, s, argc, argv);
+    }
     have_id = opt_u64(argc, argv, "--id", &rec);
     if (have_id < 0) {
         fprintf(stderr, "put: bad --id\n");
@@ -250,7 +330,8 @@ static int cmd_list(const char *img, fde_scheme s) {
         fprintf(stderr, "list: worker init failed\n");
         return 1;
     }
-    rc = db_list(w, s, img, stdout);
+    rc = use_ltr ? ltr_list(w, s, img, stdout)
+                 : db_list(w, s, img, stdout);
     fde_worker_free(w);
     return rc == 0 ? 0 : 1;
 }
@@ -262,7 +343,8 @@ static int cmd_verify(const char *img, fde_scheme s) {
         fprintf(stderr, "verify: worker init failed\n");
         return 1;
     }
-    rc = db_verify(w, s, img, stdout);
+    rc = use_ltr ? ltr_verify(w, s, img, stdout)
+                 : db_verify(w, s, img, stdout);
     fde_worker_free(w);
     if (rc < 0) {
         fprintf(stderr, "verify: failed\n");
@@ -295,6 +377,17 @@ int main(int argc, char **argv) {
         fprintf(stderr, "%s: missing or unknown --scheme\n", cmd);
         usage();
         return 1;
+    }
+    {
+        const char *fmt = opt_str(argc, argv, "--fmt");
+        if (fmt == NULL || strcmp(fmt, "rec8") == 0) {
+            use_ltr = 0;
+        } else if (strcmp(fmt, "ltr80") == 0) {
+            use_ltr = 1;
+        } else {
+            fprintf(stderr, "unknown --fmt '%s' (rec8|ltr80)\n", fmt);
+            return 1;
+        }
     }
 
     if (strcmp(cmd, "create") == 0) return cmd_create(img, scheme, argc, argv);

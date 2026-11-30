@@ -8,11 +8,11 @@ XEX ratchet construction behave under the same attacker.
 
 ## Threat model
 
-- The database image file is the "disk". A legitimate client (`ydspdb`) reads
+- The database image file is the "disk". A legitimate client (`dem_db`) reads
   and writes it exclusively through `fde_encrypt`/`fde_decrypt`, one 4 KiB
   sector per FDE data unit (block indices 0–255, exactly as in
   `fde-drive-0`'s drive model).
-- The attacker (`ydsp-att`) can read and write the raw ciphertext image — the
+- The attacker (`dem_att`) can read and write the raw ciphertext image — the
   stolen-disk / malicious-storage assumption. **The attacker binary does not
   even link the crypto code.**
 - Keys are the fixed `fde_default_keys` from `fde-drive-0` (demo only).
@@ -45,34 +45,51 @@ sector (4 KiB = 256 blocks)              record (128 B = 8 blocks)
 Requires `cc`, OpenSSL (`libcrypto`) and the sibling `fde-drive-0` checkout:
 
 ```sh
-make                    # builds build/ydspdb and build/ydsp-att
+make                    # builds build/dem_db and build/dem_att
 make FDE_DIR=/path/to/fde-drive-0   # if the sibling lives elsewhere
 ```
 
 The FDE sources are compiled in place from `$(FDE_DIR)` — nothing is copied.
 
+A second record format, `ltr80`, models a CFTC Large Trader positions file:
+80-byte records = 5 blocks each, 51 records + 1 trailer block per sector.
+It exists to show **record-granular equality patterns**: an adversary who
+knows the `record -> security` mapping from a previous leak can see *which*
+records changed across encrypted snapshots — under ECB/XTS all changed
+records are pinpointed; under the ratchet only the first changed record in
+a sector is visible.
+
 ## Run the showcase
 
 ```sh
 make demo               # or: sh scripts/demo.sh [ecb xts xex-blake3 ...]
+make demo-ltr           # ltr80 variant: scripts/demo-ltr.sh
 ```
 
 Manual tour:
 
 ```sh
-build/ydspdb create db.img --scheme ecb --sectors 4
-build/ydspdb seed   db.img --scheme ecb        # 50 demo documents
-build/ydspdb snap   db.img snap.img            # attacker's "before" copy
+build/dem_db create db.img --scheme ecb --sectors 4
+build/dem_db seed   db.img --scheme ecb        # 50 demo documents
+build/dem_db snap   db.img snap.img            # attacker's "before" copy
 
-build/ydsp-att dump  db.img --sector 0         # ECB-penguin tag view
-build/ydsp-att infer db.img --field role --self 0
-build/ydsp-att transplant db.img --from 1 --to 0 --field role
-build/ydsp-att rollback snap.img db.img --record 2
-build/ydsp-att corrupt db.img --record 5 --field note
-build/ydsp-att diff snap.img db.img
+build/dem_att dump  db.img --sector 0          # ECB-penguin tag view
+build/dem_att infer db.img --field role --self 0
+build/dem_att transplant db.img --from 1 --to 0 --field role
+build/dem_att rollback snap.img db.img --record 2
+build/dem_att corrupt db.img --record 5 --field note
+build/dem_att diff snap.img db.img
 
-build/ydspdb get    db.img --scheme ecb --id 0
-build/ydspdb verify db.img --scheme ecb
+build/dem_db get    db.img --scheme ecb --id 0
+build/dem_db verify db.img --scheme ecb
+
+# ltr80 variant (add --fmt ltr80 to every command):
+build/dem_db create ltr.img --scheme xts --fmt ltr80 --sectors 2
+build/dem_db seed   ltr.img --scheme xts --fmt ltr80
+build/dem_db snap   ltr.img ltr.snap
+build/dem_db put    ltr.img --scheme xts --fmt ltr80 --id 10 --long 9999999
+build/dem_att diff  ltr.snap ltr.img --fmt ltr80   # which record changed?
+build/dem_att infer ltr.img --fmt ltr80            # block-position clusters
 ```
 
 Repeat with `--scheme xts` and `--scheme xex-blake3` (any `fde_scheme` works:
@@ -98,16 +115,19 @@ application-level checksum) can detect.
 ## Files
 
 ```
-include/db.h       block-aligned layout + slot math
+include/db.h       block-aligned rec8 layout + slot math
+include/ltr.h      ltr80 (CFTC 80 B record) layout + slot math
 include/raw.h      raw image I/O (the attacker view, no crypto)
 include/disk.h     sector-at-once crypt through fde_*
 include/engine.h   document store API on the plaintext side
-src/db.c           record pack/unpack, canaries, field names
+src/db.c           rec8 pack/unpack, canaries, field names
+src/ltr.c          ltr80 pack/parse/seed/verify/list
 src/raw.c          file-backed raw device I/O
 src/disk.c         encrypted-sector read/write
 src/engine.c       format/get/put/list/verify/seed through fde_*
-src/ydspdb.c       legitimate client CLI (has keys)
-src/ydsp_att.c     attacker CLI (raw ciphertext only, no crypto)
-scripts/demo.sh    the showcase
+src/dem_db.c       legitimate client CLI (has keys)
+src/dem_att.c      attacker CLI (raw ciphertext only, no crypto)
+scripts/demo.sh    the rec8 showcase
+scripts/demo-ltr.sh  the ltr80 showcase (equality patterns / snapshot diff)
 docs/attacks.md    per-attack mechanics and expected results
 ```
