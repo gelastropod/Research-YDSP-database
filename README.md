@@ -47,7 +47,17 @@ Requires `cc`, OpenSSL (`libcrypto`) and the sibling `fde-drive-0` checkout:
 ```sh
 make                    # builds build/dem_db and build/dem_att
 make FDE_DIR=/path/to/fde-drive-0   # if the sibling lives elsewhere
+make OPENSSL_PREFIX=$HOME/openssl   # if system OpenSSL is older than 3.0.13
 ```
+
+`FDE_DIR` defaults to the first of `../Research-YDSP/Research-YDSP/fde-drive-0`
+and `../Research-YDSP/fde-drive-0` that exists.
+
+OpenSSL must be **3.0.13 or newer**: `fde_worker_init` sets up an XEX-HMAC
+RIPEMD-160 digest for every scheme (ECB included), and older default
+providers lack it, so `create` fails with
+`failed to configure XEX-HMAC digest RIPEMD-160`. On older systems build
+3.0.13 into a prefix and pass `OPENSSL_PREFIX`.
 
 The FDE sources are compiled in place from `$(FDE_DIR)` — nothing is copied.
 

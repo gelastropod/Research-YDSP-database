@@ -30,7 +30,7 @@ static const struct {
     { 5, 2, "resv1",       RF_SP,       NULL },
     { 7, 12, "account",    RF_RJ|RF_DG, NULL },
     {19, 8, "date",        RF_DG,       NULL },
-    {26, 2, "exchange",    0,           NULL },
+    {27, 2, "exchange",    0,           NULL },
     {29, 1, "putcall",     RF_CC,       "C:P: " },
     {30, 5, "commodity",   0,           NULL },
     {35, 8, "expiration",  RF_DS,       NULL },

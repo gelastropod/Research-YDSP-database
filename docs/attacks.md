@@ -81,7 +81,7 @@ rec 1.
 `dem_att rollback snap.img db.img --record 2`
 
 - **ECB / XTS**: restoring rec 2's 8 old blocks restores the old plaintext —
-  balance is `250` again — with zero side effects: neighbouring records are
+  balance is `100` again — with zero side effects: neighbouring records are
   cryptographically independent. **Silent rollback.**
 - **XEX ratchet**: rec 2 also rolls back (the restored chain is
   self-consistent), *but* the last restored block is not the `C_{j-1}` that
