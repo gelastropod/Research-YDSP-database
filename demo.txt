@@ -1,0 +1,109 @@
+sh scripts/compare.sh
+
+=== scheme: ecb ===
+
+=== 1/3  ciphertext view (first 10 records; same tag = same plaintext) ===
+image demo-out-ltr/cmp-ecb.img: 2 sector(s); identical ciphertext => identical tag
+sector 0
+  slot rec  c1-16 c17-32 c33-48 c49-64 c65-80
+    0     0  A      B      C      D      E     
+    1     1  A      F      G      H      E     
+    2     2  A      I      J      K      E     
+    3     3  A      L      G      M      E     
+    4     4  A      N      O      P      E     
+    5     5  A      Q      R      S      E     
+    6     6  A      T      G      U      E     
+    7     7  A      V      W      X      E     
+    8     8  A      Y      G      Z      E     
+    9     9  A      aa     G      ab     E     
+   10    10  A      ac     R      ad     E     
+     ...
+distinct block values: 90
+repeated values: A (x51) C (x7) E (x51) G (x19) H (x3) J (x7) K (x2) M (x2) O (x6) P (x2) R (x6) S (x2) W (x6) X (x2) Z (x2) ab(x2) af(x2) ah(x2) aj(x2) al(x2) an(x2) ar(x2) at(x2) av(x2)
+
+=== 2/3  equality pattern: distinct ct values per blockpos ===
+blockpos 0 (cols 1-16): 2 distinct value(s) over 102 slots
+blockpos 1 (cols 17-32): 59 distinct value(s) over 102 slots
+blockpos 2 (cols 33-48): 7 distinct value(s) over 102 slots
+blockpos 3 (cols 49-64): 31 distinct value(s) over 102 slots
+blockpos 4 (cols 65-80): 2 distinct value(s) over 102 slots
+whole records: 59 distinct value(s) over 102 slots
+
+=== 3/3  trades on recs 10/30/45 -> attacker's snapshot diff ===
+  sector 0 blocks 53..53 (starts at sector 0 rec 10 b3)
+  sector 0 blocks 153..153 (starts at sector 0 rec 30 b3)
+  sector 0 blocks 228..228 (starts at sector 0 rec 45 b3)
+
+=== scheme: xts ===
+
+=== 1/3  ciphertext view (first 10 records; same tag = same plaintext) ===
+image demo-out-ltr/cmp-xts.img: 2 sector(s); identical ciphertext => identical tag
+sector 0
+  slot rec  c1-16 c17-32 c33-48 c49-64 c65-80
+    0     0  A      B      C      D      E     
+    1     1  F      G      H      I      J     
+    2     2  K      L      M      N      O     
+    3     3  P      Q      R      S      T     
+    4     4  U      V      W      X      Y     
+    5     5  Z      aa     ab     ac     ad    
+    6     6  ae     af     ag     ah     ai    
+    7     7  aj     ak     al     am     an    
+    8     8  ao     ap     aq     ar     as    
+    9     9  at     au     av     aw     ax    
+   10    10  ay     az     ba     bb     bc    
+     ...
+distinct block values: 256
+repeated values:
+
+=== 2/3  equality pattern: distinct ct values per blockpos ===
+blockpos 0 (cols 1-16): 102 distinct value(s) over 102 slots
+blockpos 1 (cols 17-32): 102 distinct value(s) over 102 slots
+blockpos 2 (cols 33-48): 102 distinct value(s) over 102 slots
+blockpos 3 (cols 49-64): 102 distinct value(s) over 102 slots
+blockpos 4 (cols 65-80): 102 distinct value(s) over 102 slots
+whole records: 102 distinct value(s) over 102 slots
+
+=== 3/3  trades on recs 10/30/45 -> attacker's snapshot diff ===
+  sector 0 blocks 53..53 (starts at sector 0 rec 10 b3)
+  sector 0 blocks 153..153 (starts at sector 0 rec 30 b3)
+  sector 0 blocks 228..228 (starts at sector 0 rec 45 b3)
+
+=== scheme: xex-blake3 ===
+
+=== 1/3  ciphertext view (first 10 records; same tag = same plaintext) ===
+image demo-out-ltr/cmp-xex-blake3.img: 2 sector(s); identical ciphertext => identical tag
+sector 0
+  slot rec  c1-16 c17-32 c33-48 c49-64 c65-80
+    0     0  A      B      C      D      E     
+    1     1  F      G      H      I      J     
+    2     2  K      L      M      N      O     
+    3     3  P      Q      R      S      T     
+    4     4  U      V      W      X      Y     
+    5     5  Z      aa     ab     ac     ad    
+    6     6  ae     af     ag     ah     ai    
+    7     7  aj     ak     al     am     an    
+    8     8  ao     ap     aq     ar     as    
+    9     9  at     au     av     aw     ax    
+   10    10  ay     az     ba     bb     bc    
+     ...
+distinct block values: 256
+repeated values:
+
+=== 2/3  equality pattern: distinct ct values per blockpos ===
+blockpos 0 (cols 1-16): 102 distinct value(s) over 102 slots
+blockpos 1 (cols 17-32): 102 distinct value(s) over 102 slots
+blockpos 2 (cols 33-48): 102 distinct value(s) over 102 slots
+blockpos 3 (cols 49-64): 102 distinct value(s) over 102 slots
+blockpos 4 (cols 65-80): 102 distinct value(s) over 102 slots
+whole records: 102 distinct value(s) over 102 slots
+
+=== 3/3  trades on recs 10/30/45 -> attacker's snapshot diff ===
+  sector 0 blocks 53..255 (to end of sector)
+
+=== how to read it ===
+  1/3  ecb: repeated tags in b0/b4 = shared record structure leaks.
+       xts/ratchet: every tag unique.
+  2/3  ecb: ~2-10 distinct values per position = clusters to mine.
+       xts/ratchet: ~102 = no equality pattern.
+  3/3  ecb/xts: 3 runs of changed blocks -> all 3 traded securities named.
+       ratchet: 1 run to sector end -> only the first change visible.

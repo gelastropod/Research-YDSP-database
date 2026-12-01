@@ -1,4 +1,7 @@
 #!/bin/sh
+# CRLF-safe bootstrap: if this file was saved with CR line endings, run a
+# CR-stripped copy of itself, then exit. The '#' swallows a stray \r.
+if [ -z "${__lf_ok+x}" ]; then __lf_ok=1; export __lf_ok; tr -d '\r' <"$0" | sh -s -- "$@"; exit $?; fi #
 # End-to-end showcase: same attacks against the same database image,
 # protected by ECB, XTS and the XEX ratchet respectively.
 #
@@ -44,12 +47,12 @@ for SCHEME in $SCHEMES; do
     say "restore image"
     "$DB" snap "$SNAP" "$IMG"
 
-    say "legitimate update: record 2 balance 250 -> 1"
+    say "legitimate update: record 2 balance 100 -> 1"
     "$DB" put "$IMG" --scheme "$SCHEME" --id 2 --balance 1
     say "attacker's change footprint (ciphertext diff vs snapshot)"
     "$ATT" diff "$SNAP" "$IMG"
 
-    say "ATTACK 4 rollback: restore record 2's old ciphertext (balance=250)"
+    say "ATTACK 4 rollback: restore record 2's old ciphertext (balance=100)"
     "$ATT" rollback "$SNAP" "$IMG" --record 2
     "$DB" get "$IMG" --scheme "$SCHEME" --id 2
     "$DB" verify "$IMG" --scheme "$SCHEME"

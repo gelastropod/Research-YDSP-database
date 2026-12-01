@@ -759,7 +759,7 @@ static int cmd_diff(const char *snap, const char *img) {
                 in_run = 0;
                 loc_describe(s * DB_SECTOR_BLOCKS + run_start, loc,
                              sizeof(loc));
-                printf("  sector %llu blocks %llu..%llu (%s onward)\n",
+                printf("  sector %llu blocks %llu..%llu (starts at %s)\n",
                        (unsigned long long)s,
                        (unsigned long long)run_start,
                        (unsigned long long)(j - 1), loc);

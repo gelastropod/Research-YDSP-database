@@ -8,7 +8,10 @@
 # Override the sibling checkout location if needed:
 #   make FDE_DIR=/path/to/fde-drive-0
 
-FDE_DIR      ?= ../Research-YDSP/Research-YDSP/fde-drive-0
+FDE_DIR_CANDIDATES := ../Research-YDSP/Research-YDSP/fde-drive-0 \
+	../Research-YDSP/fde-drive-0
+FDE_DIR      ?= $(firstword $(wildcard $(FDE_DIR_CANDIDATES)) \
+	../Research-YDSP/Research-YDSP/fde-drive-0)
 
 CC           ?= cc
 PKG_CONFIG   ?= pkg-config
@@ -16,6 +19,16 @@ OPENSSL_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags openssl 2>/dev/null)
 OPENSSL_LIBS   ?= $(shell $(PKG_CONFIG) --libs openssl 2>/dev/null)
 ifeq ($(strip $(OPENSSL_LIBS)),)
 OPENSSL_LIBS := -lcrypto
+endif
+
+# fde_worker_init configures an XEX-HMAC RIPEMD-160 digest for every scheme,
+# which OpenSSL's default provider only has from 3.0.13 on. Point
+# OPENSSL_PREFIX at a newer install if the system one is older.
+ifneq ($(strip $(OPENSSL_PREFIX)),)
+OPENSSL_LIBDIR ?= $(firstword $(wildcard $(OPENSSL_PREFIX)/lib64 \
+	$(OPENSSL_PREFIX)/lib) $(OPENSSL_PREFIX)/lib)
+OPENSSL_CFLAGS := -I$(OPENSSL_PREFIX)/include
+OPENSSL_LIBS   := -L$(OPENSSL_LIBDIR) -Wl,-rpath,$(OPENSSL_LIBDIR) -lcrypto
 endif
 
 BLAKE3_CPPFLAGS := \
@@ -50,7 +63,7 @@ FDE_OBJS := $(OBJ_DIR)/fde/fde.o $(BLAKE3_OBJS)
 DEPS := $(DB_OBJS:.o=.d) $(FDE_OBJS:.o=.d) \
 	$(OBJ_DIR)/src/dem_db.d $(OBJ_DIR)/src/dem_att.d
 
-.PHONY: all demo demo-ltr clean help
+.PHONY: all demo demo-ltr compare clean help
 
 all: $(BUILD_DIR)/dem_db $(BUILD_DIR)/dem_att
 
@@ -83,6 +96,9 @@ demo: all
 demo-ltr: all
 	sh scripts/demo-ltr.sh
 
+compare: all
+	sh scripts/compare.sh
+
 clean:
 	$(RM) -r $(OBJ_DIR) $(BUILD_DIR) demo-out
 
@@ -92,8 +108,10 @@ help:
 		'  all      build build/dem_db and build/dem_att' \
 		'  demo     run the ECB/XTS/XEX-ratchet attack showcase (rec8)' \
 		'  demo-ltr run the ltr80 (CFTC record) attack showcase' \
+		'  compare  concise ltr80 demo, trimmed output' \
 		'  clean    remove build artifacts and demo output' \
 		'' \
-		'FDE_DIR=$(FDE_DIR) (override with make FDE_DIR=...)'
+		'FDE_DIR=$(FDE_DIR) (override with make FDE_DIR=...)' \
+		'OPENSSL_PREFIX=... to build against OpenSSL >= 3.0.13 if the system one is older'
 
 -include $(DEPS)
