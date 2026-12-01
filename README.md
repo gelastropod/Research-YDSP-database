@@ -1,7 +1,7 @@
 # Research-YDSP-database
 
 A block-aligned document store built on top of the
-[`fde-drive-0`](../Research-YDSP/Research-YDSP/fde-drive-0) encryption
+[`fde-drive-0`](../Research-YDSP/fde-drive-0) encryption
 constructions. It exists to **demonstrate ciphertext-level attacks against an
 encrypted NoSQL-style database** and to compare how AES-ECB, AES-XTS and the
 XEX ratchet construction behave under the same attacker.
@@ -64,6 +64,7 @@ a sector is visible.
 ```sh
 make demo               # or: sh scripts/demo.sh [ecb xts xex-blake3 ...]
 make demo-ltr           # ltr80 variant: scripts/demo-ltr.sh
+make compare            # concise ltr80 run, trimmed output (scripts/compare.sh)
 ```
 
 Manual tour:
@@ -129,5 +130,6 @@ src/dem_db.c       legitimate client CLI (has keys)
 src/dem_att.c      attacker CLI (raw ciphertext only, no crypto)
 scripts/demo.sh    the rec8 showcase
 scripts/demo-ltr.sh  the ltr80 showcase (equality patterns / snapshot diff)
+scripts/compare.sh   concise ltr80 run with trimmed output
 docs/attacks.md    per-attack mechanics and expected results
 ```

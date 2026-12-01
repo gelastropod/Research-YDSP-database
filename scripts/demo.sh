@@ -1,4 +1,7 @@
 #!/bin/sh
+# CRLF-safe bootstrap: if this file was saved with CR line endings, run a
+# CR-stripped copy of itself, then exit. The '#' swallows a stray \r.
+if [ -z "${__lf_ok+x}" ]; then __lf_ok=1; export __lf_ok; tr -d '\r' <"$0" | sh -s -- "$@"; exit $?; fi #
 # End-to-end showcase: same attacks against the same database image,
 # protected by ECB, XTS and the XEX ratchet respectively.
 #

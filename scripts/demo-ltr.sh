@@ -1,4 +1,7 @@
 #!/bin/sh
+# CRLF-safe bootstrap: if this file was saved with CR line endings, run a
+# CR-stripped copy of itself, then exit. The '#' swallows a stray \r.
+if [ -z "${__lf_ok+x}" ]; then __lf_ok=1; export __lf_ok; tr -d '\r' <"$0" | sh -s -- "$@"; exit $?; fi #
 # ltr80 showcase: a CFTC Large Trader-style positions file (80-byte records,
 # 5 blocks each, 51 records + 1 trailer block per sector). The headline
 # attack is snapshot comparison: the attacker knows the record -> security

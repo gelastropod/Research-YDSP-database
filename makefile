@@ -8,7 +8,7 @@
 # Override the sibling checkout location if needed:
 #   make FDE_DIR=/path/to/fde-drive-0
 
-FDE_DIR      ?= ../Research-YDSP/Research-YDSP/fde-drive-0
+FDE_DIR      ?= ../Research-YDSP/fde-drive-0
 
 CC           ?= cc
 PKG_CONFIG   ?= pkg-config
@@ -50,7 +50,7 @@ FDE_OBJS := $(OBJ_DIR)/fde/fde.o $(BLAKE3_OBJS)
 DEPS := $(DB_OBJS:.o=.d) $(FDE_OBJS:.o=.d) \
 	$(OBJ_DIR)/src/dem_db.d $(OBJ_DIR)/src/dem_att.d
 
-.PHONY: all demo demo-ltr clean help
+.PHONY: all demo demo-ltr compare clean help
 
 all: $(BUILD_DIR)/dem_db $(BUILD_DIR)/dem_att
 
@@ -83,6 +83,9 @@ demo: all
 demo-ltr: all
 	sh scripts/demo-ltr.sh
 
+compare: all
+	sh scripts/compare.sh
+
 clean:
 	$(RM) -r $(OBJ_DIR) $(BUILD_DIR) demo-out
 
@@ -92,6 +95,7 @@ help:
 		'  all      build build/dem_db and build/dem_att' \
 		'  demo     run the ECB/XTS/XEX-ratchet attack showcase (rec8)' \
 		'  demo-ltr run the ltr80 (CFTC record) attack showcase' \
+		'  compare  concise ltr80 demo, trimmed output' \
 		'  clean    remove build artifacts and demo output' \
 		'' \
 		'FDE_DIR=$(FDE_DIR) (override with make FDE_DIR=...)'
