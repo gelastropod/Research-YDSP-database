@@ -47,12 +47,12 @@ for SCHEME in $SCHEMES; do
     say "restore image"
     "$DB" snap "$SNAP" "$IMG"
 
-    say "legitimate update: record 2 balance 250 -> 1"
+    say "legitimate update: record 2 balance 100 -> 1"
     "$DB" put "$IMG" --scheme "$SCHEME" --id 2 --balance 1
     say "attacker's change footprint (ciphertext diff vs snapshot)"
     "$ATT" diff "$SNAP" "$IMG"
 
-    say "ATTACK 4 rollback: restore record 2's old ciphertext (balance=250)"
+    say "ATTACK 4 rollback: restore record 2's old ciphertext (balance=100)"
     "$ATT" rollback "$SNAP" "$IMG" --record 2
     "$DB" get "$IMG" --scheme "$SCHEME" --id 2
     "$DB" verify "$IMG" --scheme "$SCHEME"
